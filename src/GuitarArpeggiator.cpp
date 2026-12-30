@@ -1,15 +1,15 @@
 // GuitarArpeggiator.cpp
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Initial implementation stage:
-// - real-time rolling stereo capture
-// - independent slice playback from the rolling buffer
-// - MPC transport clock and/or guitar transient triggering
+// Current implementation stage:
+// - real-time rolling stereo capture and independent slice playback
+// - MPC transport and guitar transient triggering
+// - transport-synchronised pattern length/direction, probability, gate and ratchets
 // - click-safe fades, freeze, dry/wet and output level
 //
-// Pitch/scale processing and polyphonic voice separation are deliberately
-// separate follow-up stages. This first version establishes the safe audio
-// capture and triggering foundation.
+// Pitch/time processing, audible scale-degree rendering and polyphonic voice
+// separation remain separate stages. Pattern degree data is currently stored
+// but not yet rendered as pitch changes.
 
 #include "mpc_plugin.h"
 #include "PatternSequencer.h"

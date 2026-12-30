@@ -28,13 +28,10 @@ enum ParamIndex
     kTrigger,
     kSensitivity,
     kFreeze,
-    kOutput,
-    kNumParams
+    kOutput
 };
 
 constexpr int kMaxChannels = 2;
-constexpr float kPi = 3.14159265358979323846f;
-
 static float clamp01(float x)
 {
     return mpc::clamp(x, 0.0f, 1.0f);
@@ -122,9 +119,6 @@ public:
         const int lookbackSamples = mpc::clamp(
             std::max(requestedLookback, sliceSamples + fadeSamples_),
             sliceSamples + fadeSamples_, ringSize_ - sliceSamples - 1);
-        const int gatedLength = mpc::clamp(
-            static_cast<int>(sliceSamples * 0.01f * 100.0f), 32, sliceSamples);
-
         const double stepBeats = rateToBeats(rateIndex);
         const double bpm = (ctx.transport.tempoValid && ctx.transport.bpm > 1.0)
                                ? ctx.transport.bpm : 120.0;
@@ -199,7 +193,7 @@ public:
                 wetL *= clamp01(fade);
                 wetR *= clamp01(fade);
 
-                readPos_ += reverse_ ? -1.0 : 1.0;
+                readPos_ += 1.0;
                 if (readPos_ >= ringSize_) readPos_ -= ringSize_;
                 if (readPos_ < 0.0) readPos_ += ringSize_;
                 ++playbackAge_;
@@ -247,7 +241,6 @@ private:
         start %= ringSize_;
         if (start < 0) start += ringSize_;
 
-        reverse_ = false;
         readPos_ = static_cast<double>(start);
         playbackLength_ = sliceSamples;
         playbackAge_ = 0;
@@ -276,7 +269,6 @@ private:
     int playbackLength_ = 0;
     int playbackAge_ = 0;
     bool playbackActive_ = false;
-    bool reverse_ = false;
     long long lastTransportStep_ = -1;
 
     float envelope_ = 0.0f;

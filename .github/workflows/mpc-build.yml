@@ -30,5 +30,9 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_yin_pitch_detector.cpp -o /tmp/test-yin-pitch-detector
           /tmp/test-yin-pitch-detector
+      - name: Test duration-preserving pitch shifter
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_granular_pitch_shifter.cpp -o /tmp/test-granular-pitch-shifter
+          /tmp/test-granular-pitch-shifter
       - name: Build native and MPC ARM targets, then run host simulator
         run: bash scripts/build.sh

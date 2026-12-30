@@ -171,7 +171,7 @@ This project is GPL-3.0. Any third-party DSP dependency must be reviewed for GPL
 
 Permanent plugin identity: plugin name **Guitar Arpeggiator**, manufacturer **Guitar Arpeggiator**, UID `GArp`.
 
-The first source scaffold now contains a stereo rolling buffer, slice replay, MPC transport and guitar-attack trigger modes, freeze, mix/output controls, an MPC red UI definition and MPC Sample knob mappings. This is an early implementation milestone, not a validated release: it has not yet been compiled against the SDK or tested in host_sim / MPC hardware.
+The first source scaffold contains a stereo rolling buffer, slice replay, MPC transport and guitar-attack trigger modes, freeze, mix/output controls, an MPC red UI definition and MPC Sample knob mappings. A separate deterministic scale-degree engine now defines major/minor, harmonic/melodic minor, pentatonic, blues and church-mode interval tables, with unit tests for negative/extended degrees and all 12 roots. This theory engine is not yet connected to pitch detection or audible transposition. The first CI attempt exposed and fixed a shell-variable expansion bug in the build script; the SDK build is still awaiting a clean run. This remains an early implementation milestone, not a validated release.
 
 ### Build on Linux
 

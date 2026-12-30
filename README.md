@@ -175,6 +175,6 @@ The first source scaffold now contains a stereo rolling buffer, slice replay, MP
 
 ### Build on Linux
 
-Run `./scripts/build.sh`. The script clones the official MPC Plugin Builder SDK into the ignored `.sdk/` directory, links this project into its `plugins/` directory, builds the native and ARM32/ARM64 targets, and runs the host simulator if the expected binary is present. Set `BUILD_DESKTOP=1` to request desktop builds as well.
+Run `bash scripts/build.sh`. The script clones the official MPC Plugin Builder SDK into the ignored `.sdk/` directory, links this project into its `plugins/` directory, builds the native and ARM32/ARM64 targets, and runs the host simulator if the expected binary is present. Set `BUILD_DESKTOP=1` to request desktop builds as well.
 
 The build script requires Git, Python 3 and network access on the first run. See `tests/README.md` for the acceptance checklist.

@@ -2,7 +2,7 @@
 
 A real-time audio effect for Akai MPC standalone hardware. It captures incoming guitar audio in a continuously rolling buffer, slices and replays it in tempo-synchronised patterns, and applies scale-aware pitch transformations. The long-term goal includes polyphonic note analysis and independent note transposition inside captured guitar chords.
 
-**Project status:** specification approved; initial MPC effect scaffold in progress.  
+**Project status:** initial MPC effect scaffold committed. Rolling capture, slice playback and trigger foundation are present; tonal and polyphonic engines remain future implementation stages.  
 **Target:** Akai MPC Live II, MPC OS 3.10.1 or later.  
 **Plugin type:** audio effect (stereo in / stereo out), built with the official inMusic MPC Plugin Builder SDK.  
 **License:** GPL-3.0.
@@ -167,6 +167,14 @@ The official MPC Plugin Builder SDK is maintained at https://github.com/inmusic-
 
 This project is GPL-3.0. Any third-party DSP dependency must be reviewed for GPL-3.0 compatibility and credited. Do not copy SDK code or third-party algorithms without checking their licences.
 
-## Current status
+## Current implementation status
 
-The repository was created empty and this specification is its initial project brief. Permanent plugin identity confirmed: plugin name **Guitar Arpeggiator**, manufacturer **Guitar Arpeggiator**. SDK scaffold identity uses UID `GArp`.
+Permanent plugin identity: plugin name **Guitar Arpeggiator**, manufacturer **Guitar Arpeggiator**, UID `GArp`.
+
+The first source scaffold now contains a stereo rolling buffer, slice replay, MPC transport and guitar-attack trigger modes, freeze, mix/output controls, an MPC red UI definition and MPC Sample knob mappings. This is an early implementation milestone, not a validated release: it has not yet been compiled against the SDK or tested in host_sim / MPC hardware.
+
+### Build on Linux
+
+Run `./scripts/build.sh`. The script clones the official MPC Plugin Builder SDK into the ignored `.sdk/` directory, links this project into its `plugins/` directory, builds the native and ARM32/ARM64 targets, and runs the host simulator if the expected binary is present. Set `BUILD_DESKTOP=1` to request desktop builds as well.
+
+The build script requires Git, Python 3 and network access on the first run. See `tests/README.md` for the acceptance checklist.

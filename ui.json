@@ -4,14 +4,50 @@
     {
       "name": "MAIN",
       "controls": [
-        { "param": "Mix", "widget": "fader" },
-        { "param": "Lookback", "widget": "knob" },
-        { "param": "Slice", "widget": "knob" },
-        { "param": "Rate", "widget": "knob", "overlay": "menu" },
-        { "param": "Trigger", "widget": "knob", "overlay": "menu" },
-        { "param": "Sensitivity", "widget": "knob" },
-        { "param": "Freeze", "widget": "switch" },
-        { "param": "Output", "widget": "knob" }
+        {
+          "param": "Mix",
+          "widget": "fader"
+        },
+        {
+          "param": "Lookback",
+          "widget": "knob"
+        },
+        {
+          "param": "Slice",
+          "widget": "knob"
+        },
+        {
+          "param": "Rate",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Trigger",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Sensitivity",
+          "widget": "knob"
+        },
+        {
+          "param": "Freeze",
+          "widget": "switch"
+        },
+        {
+          "param": "Output",
+          "widget": "knob"
+        },
+        {
+          "param": "Pattern Length",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Direction",
+          "widget": "knob",
+          "overlay": "menu"
+        }
       ]
     }
   ],

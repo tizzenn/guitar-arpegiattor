@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "../src/GranularPitchShifter.h"
+#include "../src/PitchTimeProcessor.h"
+
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -8,45 +11,61 @@
 static float estimateHz(const std::vector<float>& x, int start, float sr) {
     int crossings = 0;
     for (int i = start + 1; i < static_cast<int>(x.size()); ++i)
-        if (x[static_cast<std::size_t>(i-1)] <= 0.0f &&
+        if (x[static_cast<std::size_t>(i - 1)] <= 0.0f &&
             x[static_cast<std::size_t>(i)] > 0.0f) ++crossings;
     return crossings * sr / static_cast<float>(x.size() - start);
 }
 
-int main() {
+static void testShift(float semitones, float inputHz) {
     constexpr float sr = 48000.0f;
-    constexpr int n = 48000;
-    guitar_arp::GranularPitchShifter shifter;
-    assert(shifter.prepare(sr, 40.0f));
+    constexpr int total = 96000;
+    constexpr int block = 256;
+    guitar_arp::PitchTimeProcessor processor;
+    assert(processor.prepare(sr, block));
+    processor.setSemitones(semitones);
 
-    auto run = [&](float semitones, float inputHz) {
-        shifter.reset();
-        shifter.setSemitones(semitones);
-        std::vector<float> output;
-        output.reserve(n);
-        for (int i = 0; i < n; ++i) {
-            const float sample = 0.5f * std::sin(6.28318530718f * inputHz * i / sr);
-            float l = 0.0f, r = 0.0f;
-            shifter.process(sample, sample, l, r);
-            assert(std::isfinite(l) && std::isfinite(r));
-            assert(std::fabs(l-r) < 1.0e-6f);
-            output.push_back(l);
+    std::vector<float> output;
+    output.reserve(total);
+    std::array<float, block> inL{}, inR{}, outL{}, outR{};
+    int absolute = 0;
+    while (absolute < total) {
+        const int count = std::min(block, total - absolute);
+        for (int i = 0; i < count; ++i) {
+            const float sample = 0.5f * std::sin(
+                6.28318530718f * inputHz * static_cast<float>(absolute + i) / sr);
+            inL[static_cast<std::size_t>(i)] = sample;
+            inR[static_cast<std::size_t>(i)] = sample;
         }
-        // Ignore startup and estimate over the stable tail. Output duration
-        // remains exactly n samples irrespective of pitch ratio.
-        const float measured = estimateHz(output, n / 2, sr);
-        const float expected = inputHz * std::pow(2.0f, semitones / 12.0f);
-        assert(std::fabs(measured - expected) / expected < 0.04f);
-    };
+        assert(processor.process(inL.data(), inR.data(), count,
+                                 outL.data(), outR.data()));
+        for (int i = 0; i < count; ++i) {
+            assert(std::isfinite(outL[static_cast<std::size_t>(i)]));
+            assert(std::fabs(outL[static_cast<std::size_t>(i)] -
+                             outR[static_cast<std::size_t>(i)]) < 1.0e-5f);
+            output.push_back(outL[static_cast<std::size_t>(i)]);
+        }
+        absolute += count;
+    }
 
-    run(12.0f, 220.0f);
-    run(-12.0f, 440.0f);
-    run(7.0f, 196.0f);
+    const int discard = std::min(total / 2,
+        processor.inputLatency() + processor.outputLatency() + 1024);
+    const float measured = estimateHz(output, discard, sr);
+    const float expected = inputHz * std::pow(2.0f, semitones / 12.0f);
+    assert(std::fabs(measured - expected) / expected < 0.015f);
+    assert(static_cast<int>(output.size()) == total); // no duration change
+}
 
-    shifter.setSemitones(99.0f);
-    assert(shifter.semitones() == 12.0f);
-    shifter.setSemitones(-99.0f);
-    assert(shifter.semitones() == -12.0f);
-    assert(!shifter.prepare(1000.0f));
-    std::cout << "GranularPitchShifter tests passed\n";
+int main() {
+    testShift(12.0f, 220.0f);
+    testShift(-12.0f, 440.0f);
+    testShift(7.0f, 196.0f);
+
+    guitar_arp::PitchTimeProcessor processor;
+    assert(!processor.prepare(1000.0f, 128));
+    processor.setSemitones(99.0f);
+    assert(processor.semitones() == 12.0f);
+    processor.setSemitones(-99.0f);
+    assert(processor.semitones() == -12.0f);
+
+    std::cout << "PitchTimeProcessor tests passed\n";
 }

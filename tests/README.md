@@ -11,7 +11,7 @@ These checks are required before the first hardware installation.
 - [ ] Mix at 0%: clean dry signal.
 - [ ] Mix at 100%: captured slice playback is audible after a valid trigger.
 - [ ] MPC transport mode retriggers at the selected quarter/eighth/sixteenth/thirty-second grid.
-- [ ] Guitar trigger mode responds to a note attack and does not chatter on a sustained note.
+- [ ] Guitar trigger mode responds to a note attack, waits until the captured slice is complete, then replays that attack-containing slice without chatter on a sustained note.
 - [ ] Both mode responds to transport and guitar attacks.
 - [ ] Freeze stops buffer writes while allowing the captured audio to play.
 - [ ] Long-duration run shows no crash or runaway memory.

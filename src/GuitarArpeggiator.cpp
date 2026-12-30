@@ -65,10 +65,10 @@ public:
         addParam(mpc::boolParam("freeze", "Freeze", false));
         addParam(mpc::floatParam("output", "Output", 0.0f, 150.0f, 100.0f, "%", 0));
 
-        addProgram("Sixteenth Pulse", {100.0f, 180.0f, 160.0f, 2.0f, 2.0f, 60.0f, 0.0f, 100.0f});
-        addProgram("Eighth Echo",     {85.0f, 260.0f, 220.0f, 1.0f, 2.0f, 55.0f, 0.0f, 100.0f});
-        addProgram("Guitar Trigger",  {100.0f, 180.0f, 140.0f, 2.0f, 1.0f, 48.0f, 0.0f, 100.0f});
-        addProgram("Frozen Texture",  {100.0f, 420.0f, 360.0f, 2.0f, 0.0f, 60.0f, 1.0f, 100.0f});
+        addProgram("Sixteenth Pulse", {100.0f, 180.0f, 160.0f, 2.0f, 2.0f, 60.0f, 0.0f, 100.0f, 1.0f, 0.0f});
+        addProgram("Eighth Echo",     {85.0f, 260.0f, 220.0f, 1.0f, 2.0f, 55.0f, 0.0f, 100.0f, 1.0f, 0.0f});
+        addProgram("Guitar Trigger",  {100.0f, 180.0f, 140.0f, 2.0f, 1.0f, 48.0f, 0.0f, 100.0f, 1.0f, 0.0f});
+        addProgram("Frozen Texture",  {100.0f, 420.0f, 360.0f, 2.0f, 0.0f, 60.0f, 1.0f, 100.0f, 1.0f, 0.0f});
     }
 
     void prepare(double sampleRate, int /*maxBlockSize*/) override

@@ -32,7 +32,7 @@ jobs:
           /tmp/test-yin-pitch-detector
       - name: Test duration-preserving pitch shifter
         run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_granular_pitch_shifter.cpp -o /tmp/test-granular-pitch-shifter
-          /tmp/test-granular-pitch-shifter
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_pitch_time_processor.cpp -o /tmp/test-pitch-time-processor
+          /tmp/test-pitch-time-processor
       - name: Build native and MPC ARM targets, then run host simulator
         run: bash scripts/build.sh

@@ -14,5 +14,9 @@ jobs:
     steps:
       - name: Check out Guitar Arpeggiator
         uses: actions/checkout@v4
+      - name: Test scale and harmony engine
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_scale_engine.cpp -o /tmp/test-scale-engine
+          /tmp/test-scale-engine
       - name: Build native and MPC ARM targets, then run host simulator
         run: bash scripts/build.sh

@@ -79,7 +79,6 @@ public:
     StepEvent eventAt(std::uint64_t absoluteStep, PatternDirection direction,
                       std::uint32_t seed = 0x47524150u) const noexcept
     {
-        const std::uint64_t cycle = absoluteStep / static_cast<std::uint64_t>(length_);
         const int position = static_cast<int>(absoluteStep % static_cast<std::uint64_t>(length_));
         int index = position;
 
@@ -95,7 +94,7 @@ public:
                 }
                 break;
             case PatternDirection::Random:
-                index = static_cast<int>(mix32(seed ^ static_cast<std::uint32_t>(cycle)) %
+                index = static_cast<int>(mix32(seed ^ static_cast<std::uint32_t>(absoluteStep)) %
                                          static_cast<std::uint32_t>(length_));
                 break;
             case PatternDirection::Forward:

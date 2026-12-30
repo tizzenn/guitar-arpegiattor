@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: mpc-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,5 +26,9 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_pattern_sequencer.cpp -o /tmp/test-pattern-sequencer
           /tmp/test-pattern-sequencer
+      - name: Test monophonic pitch detector
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_yin_pitch_detector.cpp -o /tmp/test-yin-pitch-detector
+          /tmp/test-yin-pitch-detector
       - name: Build native and MPC ARM targets, then run host simulator
         run: bash scripts/build.sh

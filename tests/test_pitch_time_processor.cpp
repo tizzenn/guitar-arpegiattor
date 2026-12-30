@@ -52,7 +52,7 @@ static void testShift(float semitones, float inputHz) {
     const float measured = estimateHz(output, discard, sr);
     const float expected = inputHz * std::pow(2.0f, semitones / 12.0f);
     assert(std::fabs(measured - expected) / expected < 0.015f);
-    assert(static_cast<int>(output.size()) == total); // no duration change
+    assert(static_cast<int>(output.size()) == total);
 }
 
 int main() {

@@ -18,5 +18,9 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_scale_engine.cpp -o /tmp/test-scale-engine
           /tmp/test-scale-engine
+      - name: Test pattern sequencer
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_pattern_sequencer.cpp -o /tmp/test-pattern-sequencer
+          /tmp/test-pattern-sequencer
       - name: Build native and MPC ARM targets, then run host simulator
         run: bash scripts/build.sh

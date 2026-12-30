@@ -1,0 +1,29 @@
+{
+  "name": "Guitar Arpeggiator",
+  "manufacturer": "Guitar Arpeggiator",
+  "version": "0.1.0",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "GArp",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Effect",
+  "shortName": "Gtr Arp",
+  "knobs": [
+    { "parameter": 0, "label": "Mix" },
+    { "parameter": 1, "label": "Lookback" },
+    { "parameter": 2, "label": "Slice" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 3, "label": "Rate" },
+    { "parameter": 4, "label": "Trigger" },
+    { "parameter": 5, "label": "Sens" }
+  ],
+  "file32": "VST/guitar-arpeggiator-arm32.so",
+  "file64": "VST/guitar-arpeggiator-arm64.so",
+  "description": "Rolling guitar audio capture, rhythmic slice repetition and transport or guitar-triggered playback.",
+  "author": "Guitar Arpeggiator",
+  "url": "https://github.com/tizzenn/guitar-arpegiattor",
+  "license": "GPL-3.0"
+}

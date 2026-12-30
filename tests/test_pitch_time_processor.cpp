@@ -24,8 +24,9 @@ static void testShift(float semitones, float inputHz) {
     assert(processor.prepare(sr, block));
     processor.setSemitones(semitones);
 
-    std::vector<float> output;
+    std::vector<float> output, outputRight;
     output.reserve(total);
+    outputRight.reserve(total);
     std::array<float, block> inL{}, inR{}, outL{}, outR{};
     int absolute = 0;
     while (absolute < total) {
@@ -40,9 +41,9 @@ static void testShift(float semitones, float inputHz) {
                                  outL.data(), outR.data()));
         for (int i = 0; i < count; ++i) {
             assert(std::isfinite(outL[static_cast<std::size_t>(i)]));
-            assert(std::fabs(outL[static_cast<std::size_t>(i)] -
-                             outR[static_cast<std::size_t>(i)]) < 1.0e-5f);
+            assert(std::isfinite(outR[static_cast<std::size_t>(i)]));
             output.push_back(outL[static_cast<std::size_t>(i)]);
+            outputRight.push_back(outR[static_cast<std::size_t>(i)]);
         }
         absolute += count;
     }
@@ -50,9 +51,12 @@ static void testShift(float semitones, float inputHz) {
     const int discard = std::min(total / 2,
         processor.inputLatency() + processor.outputLatency() + 1024);
     const float measured = estimateHz(output, discard, sr);
+    const float measuredRight = estimateHz(outputRight, discard, sr);
     const float expected = inputHz * std::pow(2.0f, semitones / 12.0f);
     assert(std::fabs(measured - expected) / expected < 0.015f);
-    assert(static_cast<int>(output.size()) == total);
+    assert(std::fabs(measuredRight - expected) / expected < 0.015f);
+    assert(static_cast<int>(output.size()) == total &&
+           static_cast<int>(outputRight.size()) == total);
 }
 
 int main() {

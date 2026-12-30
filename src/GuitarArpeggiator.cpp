@@ -89,6 +89,10 @@ public:
         playbackLength_ = 0;
         playbackAge_ = 0;
         playbackActive_ = false;
+        pendingCapture_ = false;
+        pendingCountdown_ = 0;
+        pendingStartPos_ = 0;
+        pendingLength_ = 0;
         lastTransportStep_ = -1;
         envelope_ = 0.0f;
         previousEnvelope_ = 0.0f;
@@ -149,13 +153,30 @@ public:
             // Lightweight envelope follower and rising-edge attack detector.
             const float coeff = (monoAbs > envelope_) ? 0.22f : 0.0025f;
             envelope_ += coeff * (monoAbs - envelope_);
-            const bool guitarAttack = useGuitar &&
+            // Complete a guitar-triggered capture only after its full slice has
+            // entered the rolling buffer. This deliberately adds one slice of
+            // latency, but guarantees that the replay contains the new attack.
+            if (pendingCapture_ && !freeze)
+            {
+                if (pendingCountdown_ > 0)
+                    --pendingCountdown_;
+                if (pendingCountdown_ <= 0)
+                {
+                    readPos_ = static_cast<double>(pendingStartPos_);
+                    playbackLength_ = pendingLength_;
+                    playbackAge_ = 0;
+                    playbackActive_ = true;
+                    pendingCapture_ = false;
+                }
+            }
+
+            const bool guitarAttack = useGuitar && !freeze &&
                                       envelope_ > threshold &&
                                       previousEnvelope_ <= threshold;
             previousEnvelope_ = envelope_;
 
             if (guitarAttack)
-                startSlice(lookbackSamples, sliceSamples);
+                armGuitarSlice(sliceSamples);
 
             // Sample-accurate transport step detection. No wall-clock scheduling.
             if (useTransport && ctx.transport.playing && ctx.transport.ppqValid)
@@ -247,6 +268,16 @@ private:
         playbackActive_ = true;
     }
 
+    void armGuitarSlice(int sliceSamples)
+    {
+        // writePos_ points to the next slot; the attack sample was just written.
+        pendingStartPos_ = writePos_ - 1;
+        if (pendingStartPos_ < 0) pendingStartPos_ += ringSize_;
+        pendingLength_ = sliceSamples;
+        pendingCountdown_ = std::max(0, sliceSamples - 1);
+        pendingCapture_ = true;
+    }
+
     void passthrough(mpc::ProcessContext& ctx)
     {
         const int channels = mpc::clamp(ctx.numOutputs, 0, kMaxChannels);
@@ -269,6 +300,10 @@ private:
     int playbackLength_ = 0;
     int playbackAge_ = 0;
     bool playbackActive_ = false;
+    bool pendingCapture_ = false;
+    int pendingCountdown_ = 0;
+    int pendingStartPos_ = 0;
+    int pendingLength_ = 0;
     long long lastTransportStep_ = -1;
 
     float envelope_ = 0.0f;

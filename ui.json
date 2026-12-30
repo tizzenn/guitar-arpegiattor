@@ -1,0 +1,24 @@
+{
+  "kit": "mpc-red",
+  "pages": [
+    {
+      "name": "MAIN",
+      "controls": [
+        { "param": "Mix", "widget": "fader" },
+        { "param": "Lookback", "widget": "knob" },
+        { "param": "Slice", "widget": "knob" },
+        { "param": "Rate", "widget": "knob", "overlay": "menu" },
+        { "param": "Trigger", "widget": "knob", "overlay": "menu" },
+        { "param": "Sensitivity", "widget": "knob" },
+        { "param": "Freeze", "widget": "switch" },
+        { "param": "Output", "widget": "knob" }
+      ]
+    }
+  ],
+  "style": {
+    "background": "ff1e1d1e",
+    "accent": "ffd31145",
+    "text": "ffffffff",
+    "muted": "ff6a6a6c"
+  }
+}

@@ -43,13 +43,16 @@ int main()
     assert(seq.eventAt(5, PatternDirection::PingPong).patternIndex == 1);
 
     // Random traversal and probability rolls must be deterministic.
+    bool randomVisited[4] = {false, false, false, false};
     for (std::uint64_t i = 0; i < 128; ++i) {
         const auto x = seq.eventAt(i, PatternDirection::Random, 12345);
         const auto y = seq.eventAt(i, PatternDirection::Random, 12345);
         assert(x.patternIndex == y.patternIndex);
         assert(x.fires == y.fires);
         assert(x.patternIndex >= 0 && x.patternIndex < seq.length());
+        randomVisited[x.patternIndex] = true;
     }
+    assert(randomVisited[0] || randomVisited[1] || randomVisited[2] || randomVisited[3]);
 
     // Probability and ratchet/gate values are clamped at the API boundary.
     PatternStep clamped;

@@ -2,7 +2,7 @@
 
 A real-time audio effect for Akai MPC standalone hardware. It captures incoming guitar audio in a continuously rolling buffer, slices and replays it in tempo-synchronised patterns, and applies scale-aware pitch transformations. The long-term goal includes polyphonic note analysis and independent note transposition inside captured guitar chords.
 
-**Project status:** specification approved; implementation not yet started.  
+**Project status:** specification approved; initial MPC effect scaffold in progress.  
 **Target:** Akai MPC Live II, MPC OS 3.10.1 or later.  
 **Plugin type:** audio effect (stereo in / stereo out), built with the official inMusic MPC Plugin Builder SDK.  
 **License:** GPL-3.0.
@@ -167,6 +167,6 @@ The official MPC Plugin Builder SDK is maintained at https://github.com/inmusic-
 
 This project is GPL-3.0. Any third-party DSP dependency must be reviewed for GPL-3.0 compatibility and credited. Do not copy SDK code or third-party algorithms without checking their licences.
 
-## Current status and next decision
+## Current status
 
-The repository was created empty and this specification is its initial project brief. The plugin's permanent manufacturer/vendor string has not yet been confirmed. Confirm it before generating the SDK scaffold because it becomes part of the plugin identity shown by MPC.
+The repository was created empty and this specification is its initial project brief. Permanent plugin identity confirmed: plugin name **Guitar Arpeggiator**, manufacturer **Guitar Arpeggiator**. SDK scaffold identity uses UID `GArp`.

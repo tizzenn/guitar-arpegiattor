@@ -1,0 +1,289 @@
+// GuitarArpeggiator.cpp
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Initial implementation stage:
+// - real-time rolling stereo capture
+// - independent slice playback from the rolling buffer
+// - MPC transport clock and/or guitar transient triggering
+// - click-safe fades, freeze, dry/wet and output level
+//
+// Pitch/scale processing and polyphonic voice separation are deliberately
+// separate follow-up stages. This first version establishes the safe audio
+// capture and triggering foundation.
+
+#include "mpc_plugin.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace {
+
+enum ParamIndex
+{
+    kMix = 0,       // Parameter 0 must remain harmless when the host nudges it.
+    kLookback,
+    kSlice,
+    kRate,
+    kTrigger,
+    kSensitivity,
+    kFreeze,
+    kOutput,
+    kNumParams
+};
+
+constexpr int kMaxChannels = 2;
+constexpr float kPi = 3.14159265358979323846f;
+
+static float clamp01(float x)
+{
+    return mpc::clamp(x, 0.0f, 1.0f);
+}
+
+static double rateToBeats(int rate)
+{
+    switch (rate)
+    {
+        case 0: return 1.0;     // quarter
+        case 1: return 0.5;     // eighth
+        case 2: return 0.25;    // sixteenth
+        default: return 0.125;  // thirty-second
+    }
+}
+
+} // namespace
+
+class GuitarArpeggiator : public mpc::Plugin
+{
+public:
+    GuitarArpeggiator() : mpc::Plugin(makeInfo())
+    {
+        // Parameter 0 is intentionally Mix: MPC toggles it during prepare.
+        addParam(mpc::floatParam("mix", "Mix", 0.0f, 100.0f, 100.0f, "%", 0));
+        addParam(mpc::logParam("lookback", "Lookback", 20.0f, 1800.0f, 180.0f, "ms", 0));
+        addParam(mpc::logParam("slice", "Slice", 20.0f, 1000.0f, 160.0f, "ms", 0));
+        addParam(mpc::choiceParam("rate", "Rate", {"1/4", "1/8", "1/16", "1/32"}, 2));
+        addParam(mpc::choiceParam("trigger", "Trigger", {"MPC", "Guitar", "Both"}, 2));
+        addParam(mpc::floatParam("sensitivity", "Sensitivity", 0.0f, 100.0f, 60.0f, "%", 0));
+        addParam(mpc::boolParam("freeze", "Freeze", false));
+        addParam(mpc::floatParam("output", "Output", 0.0f, 150.0f, 100.0f, "%", 0));
+
+        addProgram("Sixteenth Pulse", {100.0f, 180.0f, 160.0f, 2.0f, 2.0f, 60.0f, 0.0f, 100.0f});
+        addProgram("Eighth Echo",     {85.0f, 260.0f, 220.0f, 1.0f, 2.0f, 55.0f, 0.0f, 100.0f});
+        addProgram("Guitar Trigger",  {100.0f, 180.0f, 140.0f, 2.0f, 1.0f, 48.0f, 0.0f, 100.0f});
+        addProgram("Frozen Texture",  {100.0f, 420.0f, 360.0f, 2.0f, 0.0f, 60.0f, 1.0f, 100.0f});
+    }
+
+    void prepare(double sampleRate, int /*maxBlockSize*/) override
+    {
+        sampleRate_ = static_cast<float>(sampleRate);
+        ringSize_ = std::max(256, static_cast<int>(sampleRate_ * 4.0f) + 1);
+        ringL_.assign(static_cast<size_t>(ringSize_), 0.0f);
+        ringR_.assign(static_cast<size_t>(ringSize_), 0.0f);
+        reset();
+    }
+
+    void reset() override
+    {
+        std::fill(ringL_.begin(), ringL_.end(), 0.0f);
+        std::fill(ringR_.begin(), ringR_.end(), 0.0f);
+        writePos_ = 0;
+        readPos_ = 0.0;
+        playbackLength_ = 0;
+        playbackAge_ = 0;
+        playbackActive_ = false;
+        lastTransportStep_ = -1;
+        envelope_ = 0.0f;
+        previousEnvelope_ = 0.0f;
+        mixCurrent_ = get(kMix) * 0.01f;
+        outputCurrent_ = get(kOutput) * 0.01f;
+        fadeSamples_ = std::max(16, static_cast<int>(sampleRate_ * 0.003f));
+    }
+
+    void process(mpc::ProcessContext& ctx) override
+    {
+        if (ringSize_ <= 1 || ringL_.empty() || ringR_.empty())
+        {
+            passthrough(ctx);
+            return;
+        }
+
+        const float targetMix = clamp01(get(kMix) * 0.01f);
+        const float targetOutput = mpc::clamp(get(kOutput) * 0.01f, 0.0f, 1.5f);
+        const int triggerMode = getInt(kTrigger);
+        const int rateIndex = getInt(kRate);
+        const bool freeze = getBool(kFreeze);
+        const bool useTransport = (triggerMode == 0 || triggerMode == 2);
+        const bool useGuitar = (triggerMode == 1 || triggerMode == 2);
+
+        const int sliceSamples = mpc::clamp(
+            static_cast<int>(get(kSlice) * 0.001f * sampleRate_), 32, ringSize_ / 3);
+        const int requestedLookback = static_cast<int>(get(kLookback) * 0.001f * sampleRate_);
+        const int lookbackSamples = mpc::clamp(
+            std::max(requestedLookback, sliceSamples + fadeSamples_),
+            sliceSamples + fadeSamples_, ringSize_ - sliceSamples - 1);
+        const int gatedLength = mpc::clamp(
+            static_cast<int>(sliceSamples * 0.01f * 100.0f), 32, sliceSamples);
+
+        const double stepBeats = rateToBeats(rateIndex);
+        const double bpm = (ctx.transport.tempoValid && ctx.transport.bpm > 1.0)
+                               ? ctx.transport.bpm : 120.0;
+        const double ppqPerSample = bpm / (60.0 * ctx.sampleRate);
+        const float sensitivity = get(kSensitivity);
+        const float threshold = 0.020f + (100.0f - sensitivity) * 0.00075f;
+
+        const int numChannels = mpc::clamp(ctx.numOutputs, 0, kMaxChannels);
+        if (numChannels == 0 || ctx.outputs == nullptr)
+            return;
+
+        for (int i = 0; i < ctx.numFrames; ++i)
+        {
+            // Read all input channels before writing: MPC effects are normally in-place.
+            const float inL = (ctx.inputs != nullptr && ctx.numInputs > 0 && ctx.inputs[0] != nullptr)
+                                  ? ctx.inputs[0][i] : 0.0f;
+            const float inR = (ctx.inputs != nullptr && ctx.numInputs > 1 && ctx.inputs[1] != nullptr)
+                                  ? ctx.inputs[1][i] : inL;
+            const float monoAbs = 0.5f * (std::fabs(inL) + std::fabs(inR));
+
+            if (!freeze)
+            {
+                ringL_[static_cast<size_t>(writePos_)] = inL;
+                ringR_[static_cast<size_t>(writePos_)] = inR;
+                writePos_ = (writePos_ + 1) % ringSize_;
+            }
+
+            // Lightweight envelope follower and rising-edge attack detector.
+            const float coeff = (monoAbs > envelope_) ? 0.22f : 0.0025f;
+            envelope_ += coeff * (monoAbs - envelope_);
+            const bool guitarAttack = useGuitar &&
+                                      envelope_ > threshold &&
+                                      previousEnvelope_ <= threshold;
+            previousEnvelope_ = envelope_;
+
+            if (guitarAttack)
+                startSlice(lookbackSamples, sliceSamples);
+
+            // Sample-accurate transport step detection. No wall-clock scheduling.
+            if (useTransport && ctx.transport.playing && ctx.transport.ppqValid)
+            {
+                const double ppq = ctx.transport.ppqPos + static_cast<double>(i) * ppqPerSample;
+                const long long transportStep = static_cast<long long>(std::floor(ppq / stepBeats));
+                if (transportStep != lastTransportStep_)
+                {
+                    lastTransportStep_ = transportStep;
+                    startSlice(lookbackSamples, sliceSamples);
+                }
+            }
+            else if (!ctx.transport.playing)
+            {
+                lastTransportStep_ = -1;
+            }
+
+            float wetL = 0.0f;
+            float wetR = 0.0f;
+            if (playbackActive_ && playbackAge_ < playbackLength_)
+            {
+                int index = static_cast<int>(readPos_);
+                index %= ringSize_;
+                if (index < 0) index += ringSize_;
+
+                wetL = ringL_[static_cast<size_t>(index)];
+                wetR = ringR_[static_cast<size_t>(index)];
+
+                // Short fades at both ends suppress hard discontinuities.
+                const int fadeIn = std::min(playbackAge_, fadeSamples_);
+                const int fadeOut = std::min(playbackLength_ - playbackAge_, fadeSamples_);
+                const float fade = std::min(
+                    static_cast<float>(fadeIn) / static_cast<float>(fadeSamples_),
+                    static_cast<float>(fadeOut) / static_cast<float>(fadeSamples_));
+                wetL *= clamp01(fade);
+                wetR *= clamp01(fade);
+
+                readPos_ += reverse_ ? -1.0 : 1.0;
+                if (readPos_ >= ringSize_) readPos_ -= ringSize_;
+                if (readPos_ < 0.0) readPos_ += ringSize_;
+                ++playbackAge_;
+                if (playbackAge_ >= playbackLength_)
+                    playbackActive_ = false;
+            }
+
+            // Smooth the two audible global controls without allocating or locking.
+            mixCurrent_ += 0.0015f * (targetMix - mixCurrent_);
+            outputCurrent_ += 0.0015f * (targetOutput - outputCurrent_);
+
+            const float outL = (inL + (wetL - inL) * mixCurrent_) * outputCurrent_;
+            const float outR = (inR + (wetR - inR) * mixCurrent_) * outputCurrent_;
+            if (ctx.outputs[0] != nullptr) ctx.outputs[0][i] = outL;
+            if (numChannels > 1 && ctx.outputs[1] != nullptr) ctx.outputs[1][i] = outR;
+        }
+    }
+
+    void parameterChanged(int index, float plainValue) override
+    {
+        // Deliberately side-effect free. The host toggles parameter 0 during prepare.
+        (void)index;
+        (void)plainValue;
+    }
+
+private:
+    static mpc::PluginInfo makeInfo()
+    {
+        mpc::PluginInfo info;
+        info.name = "Guitar Arpeggiator";
+        info.vendor = "Guitar Arpeggiator";
+        info.uniqueId = MPC_FOURCC('G', 'A', 'r', 'p');
+        info.version = 1000;
+        info.isInstrument = false;
+        info.numInputs = 2;
+        info.numOutputs = 2;
+        info.tailSamples = 1;
+        return info;
+    }
+
+    void startSlice(int lookbackSamples, int sliceSamples)
+    {
+        // Capture a completed region ending before the current write head.
+        int start = writePos_ - lookbackSamples - sliceSamples;
+        start %= ringSize_;
+        if (start < 0) start += ringSize_;
+
+        reverse_ = false;
+        readPos_ = static_cast<double>(start);
+        playbackLength_ = sliceSamples;
+        playbackAge_ = 0;
+        playbackActive_ = true;
+    }
+
+    void passthrough(mpc::ProcessContext& ctx)
+    {
+        const int channels = mpc::clamp(ctx.numOutputs, 0, kMaxChannels);
+        for (int i = 0; i < ctx.numFrames; ++i)
+        {
+            const float l = (ctx.inputs && ctx.numInputs > 0 && ctx.inputs[0]) ? ctx.inputs[0][i] : 0.0f;
+            const float r = (ctx.inputs && ctx.numInputs > 1 && ctx.inputs[1]) ? ctx.inputs[1][i] : l;
+            if (channels > 0 && ctx.outputs[0]) ctx.outputs[0][i] = l;
+            if (channels > 1 && ctx.outputs[1]) ctx.outputs[1][i] = r;
+        }
+    }
+
+    float sampleRate_ = 44100.0f;
+    int ringSize_ = 0;
+    int writePos_ = 0;
+    std::vector<float> ringL_;
+    std::vector<float> ringR_;
+
+    double readPos_ = 0.0;
+    int playbackLength_ = 0;
+    int playbackAge_ = 0;
+    bool playbackActive_ = false;
+    bool reverse_ = false;
+    long long lastTransportStep_ = -1;
+
+    float envelope_ = 0.0f;
+    float previousEnvelope_ = 0.0f;
+    float mixCurrent_ = 1.0f;
+    float outputCurrent_ = 1.0f;
+    int fadeSamples_ = 132;
+};
+
+MPC_PLUGIN_ENTRY(GuitarArpeggiator)

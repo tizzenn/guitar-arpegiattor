@@ -12,6 +12,7 @@
 // capture and triggering foundation.
 
 #include "mpc_plugin.h"
+#include "PatternSequencer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,7 +29,9 @@ enum ParamIndex
     kTrigger,
     kSensitivity,
     kFreeze,
-    kOutput
+    kOutput,
+    kPatternLength,
+    kDirection
 };
 
 constexpr int kMaxChannels = 2;
@@ -64,6 +67,18 @@ public:
         addParam(mpc::floatParam("sensitivity", "Sensitivity", 0.0f, 100.0f, 60.0f, "%", 0));
         addParam(mpc::boolParam("freeze", "Freeze", false));
         addParam(mpc::floatParam("output", "Output", 0.0f, 150.0f, 100.0f, "%", 0));
+        addParam(mpc::choiceParam("patternLength", "Pattern Length", {"8", "16", "24", "32"}, 1));
+        addParam(mpc::choiceParam("direction", "Direction", {"Forward", "Reverse", "Ping-Pong", "Random"}, 0));
+
+        // A musical starter contour; scale-degree pitch rendering is a later DSP stage.
+        constexpr int degrees[16] = {0, 2, 4, 2, 0, 4, 5, 4, 0, 2, 7, 5, 4, 2, 1, 0};
+        for (int i = 0; i < 16; ++i) {
+            guitar_arp::PatternStep step;
+            step.degree = static_cast<std::int8_t>(degrees[i]);
+            step.ratchets = (i == 3 || i == 7 || i == 15) ? 2 : 1;
+            step.gate = 88;
+            pattern_.setStep(i, step);
+        }
 
         addProgram("Sixteenth Pulse", {100.0f, 180.0f, 160.0f, 2.0f, 2.0f, 60.0f, 0.0f, 100.0f, 1.0f, 0.0f});
         addProgram("Eighth Echo",     {85.0f, 260.0f, 220.0f, 1.0f, 2.0f, 55.0f, 0.0f, 100.0f, 1.0f, 0.0f});
@@ -94,6 +109,8 @@ public:
         pendingStartPos_ = 0;
         pendingLength_ = 0;
         lastTransportStep_ = -1;
+        ratchetRemaining_ = 0;
+        ratchetCountdown_ = 0;
         envelope_ = 0.0f;
         previousEnvelope_ = 0.0f;
         mixCurrent_ = get(kMix) * 0.01f;
@@ -113,6 +130,10 @@ public:
         const float targetOutput = mpc::clamp(get(kOutput) * 0.01f, 0.0f, 1.5f);
         const int triggerMode = getInt(kTrigger);
         const int rateIndex = getInt(kRate);
+        static constexpr int patternLengths[4] = {8, 16, 24, 32};
+        pattern_.setLength(patternLengths[mpc::clamp(getInt(kPatternLength), 0, 3)]);
+        const auto direction = static_cast<guitar_arp::PatternDirection>(
+            mpc::clamp(getInt(kDirection), 0, 3));
         const bool freeze = getBool(kFreeze);
         const bool useTransport = (triggerMode == 0 || triggerMode == 2);
         const bool useGuitar = (triggerMode == 1 || triggerMode == 2);
@@ -148,6 +169,17 @@ public:
                 ringL_[static_cast<size_t>(writePos_)] = inL;
                 ringR_[static_cast<size_t>(writePos_)] = inR;
                 writePos_ = (writePos_ + 1) % ringSize_;
+            }
+
+            // Ratchets are scheduled in sample time from the host's current step.
+            if (ratchetCountdown_ > 0) {
+                --ratchetCountdown_;
+                if (ratchetCountdown_ == 0 && ratchetRemaining_ > 0) {
+                    startSlice(ratchetLookback_, ratchetSlice_);
+                    --ratchetRemaining_;
+                    if (ratchetRemaining_ > 0)
+                        ratchetCountdown_ = ratchetInterval_;
+                }
             }
 
             // Lightweight envelope follower and rising-edge attack detector.
@@ -186,7 +218,25 @@ public:
                 if (transportStep != lastTransportStep_)
                 {
                     lastTransportStep_ = transportStep;
-                    startSlice(lookbackSamples, sliceSamples);
+                    const auto event = pattern_.eventAt(
+                        static_cast<std::uint64_t>(std::max<long long>(0, transportStep)),
+                        direction);
+                    ratchetRemaining_ = 0;
+                    ratchetCountdown_ = 0;
+                    if (event.fires) {
+                        const int stepSamples = std::max(1, static_cast<int>(
+                            std::round(stepBeats / ppqPerSample)));
+                        const int ratchets = mpc::clamp(event.ratchets, 1, 4);
+                        ratchetInterval_ = std::max(1, stepSamples / ratchets);
+                        const int gateSamples = std::max(1, std::min(
+                            sliceSamples, ratchetInterval_ * mpc::clamp(event.gate, 1, 100) / 100));
+                        ratchetLookback_ = lookbackSamples;
+                        ratchetSlice_ = gateSamples;
+                        startSlice(ratchetLookback_, ratchetSlice_);
+                        ratchetRemaining_ = ratchets - 1;
+                        if (ratchetRemaining_ > 0)
+                            ratchetCountdown_ = ratchetInterval_;
+                    }
                 }
             }
             else if (!ctx.transport.playing)
@@ -305,6 +355,12 @@ private:
     int pendingStartPos_ = 0;
     int pendingLength_ = 0;
     long long lastTransportStep_ = -1;
+    int ratchetRemaining_ = 0;
+    int ratchetCountdown_ = 0;
+    int ratchetInterval_ = 1;
+    int ratchetLookback_ = 0;
+    int ratchetSlice_ = 0;
+    guitar_arp::PatternSequencer pattern_;
 
     float envelope_ = 0.0f;
     float previousEnvelope_ = 0.0f;
